@@ -18,7 +18,7 @@ spec:
       labels:
         app: kv-node
     spec:
-      ffinity:
+      affinity:
         podAntiAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
             - weight: 100

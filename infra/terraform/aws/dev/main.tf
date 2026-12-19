@@ -33,7 +33,7 @@ resource "aws_subnet" "public" {
   vpc_id                  = aws_vpc.dev_vpc.id
   cidr_block              = "10.0.0.0/24"
   map_public_ip_on_launch = true // Enable auto-assign public IPs
-  availability_zone       = "${var.region}a"
+  availability_zone       = "${var.region}c"
 
   tags = {
     Name    = "public-subnet"
@@ -101,8 +101,8 @@ resource "aws_security_group" "k3s_sg" {
 # EC2 Instance for k3s Master Node
 
 resource "aws_key_pair" "k3s" {
-  key_name   = "newlock955"
-  public_key = file("~/.ssh/newlock955.pub")
+  key_name   = "a3store-dev"
+  public_key = file("~/.ssh/id_ed25519.pub")
 }
 
 data "aws_ami" "amazon_linux_2" {
@@ -121,27 +121,17 @@ data "aws_ami" "amazon_linux_arm" {
 
   filter {
     name   = "name"
-    values = ["amzn2-ami-hvm-*-arm64-gp2"]
+    values = ["al2023-ami-2023.*-kernel-*-arm64"]
   }
 }
 
 resource "aws_instance" "k3s_dev" {
-  # ami           = data.aws_ami.amazon_linux_arm.id
-  ami           = "ami-0b795ee5164356101"
+  ami           = data.aws_ami.amazon_linux_arm.id
   instance_type = "t4g.small"
   subnet_id     = aws_subnet.public.id
   # security_groups = [aws_security_group.k3s_sg.name]
   vpc_security_group_ids = [aws_security_group.k3s_sg.id]
   key_name               = aws_key_pair.k3s.key_name
-
-  instance_market_options {
-    market_type = "spot"
-
-    spot_options {
-      spot_instance_type = "one-time"
-      instance_interruption_behavior = "terminate"
-    }
-  }
 
   root_block_device {
     volume_size = 15
@@ -153,7 +143,7 @@ resource "aws_instance" "k3s_dev" {
     #!/bin/bash
     set -e
 
-    curl -sfL https://get.k3s.io | INSTALL_K3S_SKIP_SELINUX_RPM=true sh -
+    curl -sfL https://get.k3s.io | INSTALL_K3S_SKIP_SELINUX_RPM=true INSTALL_K3S_EXEC="--disable traefik" sh -
 
     mkdir -p /home/ec2-user/.kube
     cp /etc/rancher/k3s/k3s.yaml /home/ec2-user/.kube/config

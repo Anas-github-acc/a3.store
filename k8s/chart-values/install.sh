@@ -35,7 +35,7 @@ if [ "$COMPONENT" = "traefik" ] || [ "$COMPONENT" = "all" ]; then
 
   echo "[...] Installing Traefik ingress controller in traefik namespace"
   helm upgrade --install traefik traefik/traefik \
-    --namespace traefik \
+    --namespace traefik --create-namespace \
     -f ${ENV}/traefik-values.yaml
   echo "[-] Traefik installed successfully"
   echo ""
@@ -60,9 +60,11 @@ if [ "$COMPONENT" = "monitor" ] || [ "$COMPONENT" = "all" ]; then
 
   helm upgrade --install prometheus prometheus-community/prometheus \
   --namespace monitoring --create-namespace \
-  -f values-prometheus.yaml \
+  -f ${ENV}/values-prometheus.yaml \
   --set alertmanager.enabled=false \
-  --set pushgateway.enabled=false
+  --set prometheus-pushgateway.enabled=false \
+  --set prometheus-node-exporter.enabled=false \
+  --set server.retention=6h
   
   # helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
   #   --skip-crds \

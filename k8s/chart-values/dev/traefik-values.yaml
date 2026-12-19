@@ -1,12 +1,19 @@
 deployment:
   podAnnotations: {}
 
+updateStrategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxUnavailable: 1
+    maxSurge: 0
+
 additionalArguments:
-  - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+  - "--entrypoints.web.http.redirections.entrypoint.to=:443"
   - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
 
 service:
-  type: ClusterIP
+  spec:
+    type: ClusterIP
 
 ports:
   web:
@@ -30,6 +37,14 @@ ports:
       default: false # not exposed to the NLB by default
     protocol: TCP
 
-ingressclass:
+ingressClass:
   enabled: true
-  isdefaultclass: true
+  isDefaultClass: true
+
+certificatesResolvers:
+  letsencrypt:
+    acme:
+      email: anas.ahamad955@gmail.com
+      storage: /data/acme.json
+      httpChallenge:
+        entryPoint: web
