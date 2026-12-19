@@ -14,8 +14,9 @@ export default {
     },
     extend: {
       fontFamily: {
+        display: ['"Bricolage Grotesque"', "Inter", "system-ui", "sans-serif"],
         sans: ["Inter", "system-ui", "sans-serif"],
-        mono: ["JetBrains Mono", "Menlo", "monospace"],
+        mono: ['"JetBrains Mono"', "Menlo", "monospace"],
       },
       colors: {
         border: "hsl(var(--border))",

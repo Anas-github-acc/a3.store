@@ -1,36 +1,24 @@
-import { SpotlightCard } from "@/components/ui/SpotlightCard";
-import { StatusBadge } from "@/components/ui/StatusBadge";
-import { AntiEntropyTerminal } from "@/components/dashboard/AntiEntropyTerminal";
-import { NodeResources } from "@/components/dashboard/NodeResources";
-import { PodLifecycle } from "@/components/dashboard/PodLifecycle";
-import { 
-  getClusterHealth, 
-  getMetricsSummary, 
+import { useEffect, useMemo, useState } from "react";
+import { motion } from "framer-motion";
+import { AlertTriangle, Database, RefreshCw, Zap } from "lucide-react";
+import { Link } from "react-router-dom";
+import {
+  getClusterHealth,
+  getMetricsSummary,
   getAntiEntropyEvents,
   getNodeResources,
   getPodLifecycle,
-  ClusterHealth, 
+  ClusterHealth,
   MetricsSummary,
   AntiEntropyEvent,
   NodeResources as NodeResourcesType,
-  PodLifecycle as PodLifecycleType
+  PodLifecycle as PodLifecycleType,
 } from "@/api";
-import { motion } from "framer-motion";
-import { Activity, AlertTriangle, ArrowDownUp, Database, GitBranch, RefreshCw, Server, Zap } from "lucide-react";
-import { useEffect, useState } from "react";
-
-const container = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: { staggerChildren: 0.1 },
-  },
-};
-
-const item = {
-  hidden: { opacity: 0, y: 20 },
-  show: { opacity: 1, y: 0 },
-};
+import { FeatureBento, type FeatureBentoFeature } from "@/components/dashboard/FeatureBento";
+import { AntiEntropyTerminal } from "@/components/dashboard/AntiEntropyTerminal";
+import { NodeResources } from "@/components/dashboard/NodeResources";
+import { PodLifecycle } from "@/components/dashboard/PodLifecycle";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 
 export default function Dashboard() {
   const [health, setHealth] = useState<ClusterHealth | null>(null);
@@ -58,7 +46,7 @@ export default function Dashboard() {
       setNodeResources(resourcesData);
       setPodLifecycle(podsData);
     } catch (err) {
-      setError("Failed to fetch cluster data");
+      setError("Cluster API unreachable — telemetry shows offline fallback values.");
       console.error(err);
     } finally {
       setIsLoading(false);
@@ -69,201 +57,251 @@ export default function Dashboard() {
     fetchData();
   }, []);
 
-  if (isLoading && !health) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <motion.div
-          className="h-8 w-8 rounded-full border-2 border-primary border-t-transparent"
-          animate={{ rotate: 360 }}
-          transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-        />
-      </div>
-    );
-  }
-
   const statusMap: Record<string, "online" | "warning" | "error"> = {
     HEALTHY: "online",
     DEGRADED: "warning",
     UNKNOWN: "error",
   };
 
-  const stats = [
-    {
-      label: "Cluster Status",
-      value: health?.status || "UNKNOWN",
-      icon: Activity,
-      status: statusMap[health?.status || "UNKNOWN"],
-    },
-    {
-      label: "Active Nodes",
-      value: metrics ? `${metrics.nodes_up}/${metrics.nodes_total}` : "N/A",
-      icon: Server,
-    },
-    {
-      label: "Replication Factor",
-      value: health?.replication_factor ? `${health.replication_factor}x` : "N/A",
-      icon: GitBranch,
-    },
-    {
-      label: "Total Requests",
-      value: metrics?.grpc_requests_total?.toLocaleString() || "0",
-      icon: ArrowDownUp,
-    },
-  ];
+  const clusterStatus = health?.status ?? "UNKNOWN";
+  const nodesUp = metrics?.nodes_up ?? health?.nodes ?? 0;
+  const nodesTotal = metrics?.nodes_total ?? health?.nodes ?? 0;
+  const rf = health?.replication_factor ?? 2;
+  const putCount = metrics?.grpc_requests_by_method?.Put ?? 0;
+  const getCount = metrics?.grpc_requests_by_method?.Get ?? 0;
+  const totalRequests = metrics?.grpc_requests_total ?? 0;
+  const latencyMs =
+    metrics?.grpc_latency_avg != null && Number.isFinite(metrics.grpc_latency_avg)
+      ? `${(metrics.grpc_latency_avg * 1000).toFixed(2)} ms`
+      : "—";
+
+  const bentoFeatures: FeatureBentoFeature[] = useMemo(
+    () => [
+      {
+        title: "gRPC request throughput",
+        description: `Put (${putCount.toLocaleString()}) and Get (${getCount.toLocaleString()}) RPCs served across the cluster with ${metrics?.grpc_errors_total ?? 0} errors recorded.`,
+        visual: "chart",
+        metricLabel: "Total gRPC requests",
+        metricValue: totalRequests.toLocaleString(),
+        metricBadge: `Avg ${latencyMs}`,
+      },
+      {
+        title: "SQLite WAL & LWW guard",
+        description: `Every node persists thread-locally in WAL mode with Last-Write-Wins timestamp checks and ${rf}x replication factor.`,
+        visual: "security",
+        securityTitle: "WAL + LWW",
+        securityActive: clusterStatus !== "UNKNOWN",
+        checks: [
+          "PRAGMA journal_mode=WAL",
+          `Replication factor: ${rf}x`,
+          `gRPC errors: ${metrics?.grpc_errors_total ?? 0}`,
+        ],
+      },
+      {
+        title: "Leaderless key writes",
+        description: "Any node coordinates Put/Get requests and fans out Replicate RPCs to deterministic hash-ring peers.",
+        visual: "cursors",
+        cursorNames: ["kv-0", "kv-1"],
+      },
+      {
+        title: "Gossip membership ring",
+        description: `${nodesUp}/${nodesTotal} nodes UP. Peers exchange 1.0s HTTP heartbeats on /gossip without a central coordinator.`,
+        visual: "orbit",
+      },
+      {
+        title: "16-chunk anti-entropy mesh",
+        description: `SHA-256 GetChunkHash sweeps run every 30s over 16 CRC32 partitions (${metrics?.anti_entropy_runs_total ?? 0} runs, ${metrics?.anti_entropy_repaired_total ?? 0} keys repaired).`,
+        visual: "network",
+        nodeCodes: ["KV-0", "KV-1", "KV-2", "API", "AE", "WAL"],
+        chipLabel: latencyMs !== "—" ? latencyMs : `${nodesUp}/${nodesTotal} UP`,
+      },
+      {
+        title: "Write-to-repair pipeline",
+        description: "Incoming Put writes locally, hashes onto R-1 successor peers, and reconciles missed writes on the 30s anti-entropy loop.",
+        visual: "flow",
+        flowSteps: ["Put RPC", "Hash Ring", "Replicate", "AE Repair"],
+        logText: `Attempts ${metrics?.replication_attempts_total ?? 0} · Failures ${metrics?.replication_failures_total ?? 0}`,
+      },
+    ],
+    [
+      putCount,
+      getCount,
+      totalRequests,
+      latencyMs,
+      rf,
+      clusterStatus,
+      nodesUp,
+      nodesTotal,
+      metrics?.grpc_errors_total,
+      metrics?.anti_entropy_runs_total,
+      metrics?.anti_entropy_repaired_total,
+      metrics?.replication_attempts_total,
+      metrics?.replication_failures_total,
+    ]
+  );
 
   return (
     <div className="space-y-8">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-        >
-          <h1 className="text-3xl font-bold text-foreground">Dashboard</h1>
-          <p className="mt-1 text-muted-foreground">a3.store cluster overview</p>
-        </motion.div>
-        <button
-          onClick={fetchData}
-          className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground"
-        >
-          <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
+      {/* Top Status Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <StatusBadge status={statusMap[clusterStatus] || "error"} label={clusterStatus} />
+          <span className="rounded-full border border-white/15 bg-[#111114] px-3 py-1 font-mono text-xs text-[#FAFAFA]/80">
+            Nodes {nodesUp}/{nodesTotal}
+          </span>
+          <span className="rounded-full border border-white/15 bg-[#111114] px-3 py-1 font-mono text-xs text-[#FAFAFA]/80">
+            RF {rf}x
+          </span>
+          <span className="rounded-full border border-white/15 bg-[#111114] px-3 py-1 font-mono text-xs text-[#FAFAFA]/60">
+            16 Chunks
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <Link
+            to="/actions"
+            className="rounded-full border border-white/15 bg-[#111114] px-3.5 py-1.5 text-xs font-medium text-[#FAFAFA] transition-colors hover:border-[#FF6A3D]/50 hover:text-[#FF6A3D]"
+          >
+            PUT / GET Key
+          </Link>
+          <button
+            onClick={fetchData}
+            disabled={isLoading}
+            className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#111114] px-3.5 py-1.5 text-xs font-medium text-[#FAFAFA] transition-colors hover:border-[#FF6A3D]/50 hover:text-[#FF6A3D] disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin text-[#FF6A3D]" : ""}`} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {error && (
         <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="flex items-center gap-2 rounded-lg bg-destructive/10 p-4 text-destructive"
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex items-center gap-2.5 rounded-xl border border-[#FF6A3D]/30 bg-[#FF6A3D]/10 px-4 py-3 text-sm text-[#FAFAFA]"
         >
-          <AlertTriangle className="h-5 w-5" />
+          <AlertTriangle className="h-4 w-4 shrink-0 text-[#FF6A3D]" />
           <span>{error}</span>
         </motion.div>
       )}
 
-      {/* Stats Grid */}
-      <motion.div
-        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
-        variants={container}
-        initial="hidden"
-        animate="show"
-      >
-        {stats.map((stat) => (
-          <motion.div key={stat.label} variants={item}>
-            <SpotlightCard className="h-full">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-sm font-medium text-muted-foreground">{stat.label}</p>
-                  {stat.status ? (
-                    <div className="mt-2">
-                      <StatusBadge status={stat.status} label={stat.value} />
-                    </div>
-                  ) : (
-                    <p className="mt-1 text-2xl font-bold text-primary">{stat.value}</p>
-                  )}
-                </div>
-                <div className="rounded-lg bg-primary/10 p-2">
-                  <stat.icon className="h-5 w-5 text-primary" />
-                </div>
-              </div>
-            </SpotlightCard>
-          </motion.div>
-        ))}
-      </motion.div>
+      {/* FeatureBento Cluster Overview */}
+      <FeatureBento
+        compact
+        eyebrow="Cluster telemetry"
+        headline="a3.store live cluster"
+        description="Real-time gRPC throughput, gossip membership, replication fan-out, and 16-chunk anti-entropy convergence."
+        features={bentoFeatures}
+        accentColor="#FF6A3D"
+        backgroundColor="#09090B"
+        surfaceColor="#111114"
+        textColor="#FAFAFA"
+        googleFont="Bricolage Grotesque"
+        headlineSize={44}
+        headlineWeight={600}
+        spotlight
+      />
 
-      {/* Metrics Grid */}
-      <motion.div
-        className="grid gap-6 lg:grid-cols-2"
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.4, duration: 0.4 }}
-      >
-        {/* gRPC Metrics */}
-        <SpotlightCard>
-          <h3 className="mb-4 flex items-center gap-2 text-lg font-semibold text-foreground">
-            <Zap className="h-5 w-5 text-primary" />
-            gRPC Metrics
-          </h3>
-          <div className="space-y-3">
-            <InfoRow label="Total Requests" value={metrics?.grpc_requests_total?.toLocaleString() || "0"} />
-            <InfoRow label="PUT Requests" value={metrics?.grpc_requests_by_method?.Put?.toLocaleString() || "0"} />
-            <InfoRow label="GET Requests" value={metrics?.grpc_requests_by_method?.Get?.toLocaleString() || "0"} />
-            <InfoRow label="Total Errors" value={metrics?.grpc_errors_total?.toLocaleString() || "0"} highlight={metrics?.grpc_errors_total ? "error" : undefined} />
-            <InfoRow label="Avg Latency" value={metrics?.grpc_latency_avg ? `${(metrics.grpc_latency_avg * 1000).toFixed(2)}ms` : "N/A"} />
+      {/* Detailed RPC & Replication Counters */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="rounded-[20px] border border-white/15 bg-[#111114] p-6">
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="flex items-center gap-2 font-display text-base font-semibold tracking-tight text-[#FAFAFA]">
+              <Zap className="h-4 w-4 text-[#FF6A3D]" />
+              gRPC Breakdown
+            </h3>
+            <span className="font-mono text-[11px] uppercase tracking-wider text-[#FAFAFA]/45">
+              proto/kv.proto
+            </span>
           </div>
-        </SpotlightCard>
-
-        {/* Replication & Anti-Entropy */}
-        <SpotlightCard>
-          <h3 className="mb-4 flex items-center gap-2 text-lg font-semibold text-foreground">
-            <Database className="h-5 w-5 text-primary" />
-            Replication & Repair
-          </h3>
-          <div className="space-y-3">
-            <InfoRow label="Replication Attempts" value={metrics?.replication_attempts_total?.toLocaleString() || "0"} />
-            <InfoRow label="Replication Failures" value={metrics?.replication_failures_total?.toLocaleString() || "0"} highlight={metrics?.replication_failures_total ? "warning" : undefined} />
-            <InfoRow label="Anti-Entropy Runs" value={metrics?.anti_entropy_runs_total?.toLocaleString() || "0"} />
-            <InfoRow label="Keys Repaired" value={metrics?.anti_entropy_repaired_total?.toLocaleString() || "0"} />
+          <div className="divide-y divide-white/10">
+            <InfoRow label="Total Requests" value={totalRequests.toLocaleString()} />
+            <InfoRow label="PUT Requests" value={putCount.toLocaleString()} />
+            <InfoRow label="GET Requests" value={getCount.toLocaleString()} />
+            <InfoRow
+              label="Replicate RPCs"
+              value={(metrics?.grpc_requests_by_method?.Replicate ?? 0).toLocaleString()}
+            />
+            <InfoRow
+              label="Total Errors"
+              value={(metrics?.grpc_errors_total ?? 0).toLocaleString()}
+              highlight={metrics?.grpc_errors_total ? "error" : undefined}
+            />
+            <InfoRow label="Avg Latency" value={latencyMs} />
           </div>
-        </SpotlightCard>
-      </motion.div>
+        </div>
 
-      {/* Anti-Entropy Terminal & Resources */}
-      <motion.div
-        className="grid gap-6 lg:grid-cols-2"
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.5, duration: 0.4 }}
-      >
+        <div className="rounded-[20px] border border-white/15 bg-[#111114] p-6">
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="flex items-center gap-2 font-display text-base font-semibold tracking-tight text-[#FAFAFA]">
+              <Database className="h-4 w-4 text-[#FF6A3D]" />
+              Replication & Anti-Entropy
+            </h3>
+            <span className="font-mono text-[11px] uppercase tracking-wider text-[#FAFAFA]/45">
+              30s Sync Loop
+            </span>
+          </div>
+          <div className="divide-y divide-white/10">
+            <InfoRow
+              label="Replication Attempts"
+              value={(metrics?.replication_attempts_total ?? 0).toLocaleString()}
+            />
+            <InfoRow
+              label="Replication Failures"
+              value={(metrics?.replication_failures_total ?? 0).toLocaleString()}
+              highlight={metrics?.replication_failures_total ? "warning" : undefined}
+            />
+            <InfoRow
+              label="Anti-Entropy Runs"
+              value={(metrics?.anti_entropy_runs_total ?? 0).toLocaleString()}
+            />
+            <InfoRow
+              label="Keys Repaired"
+              value={(metrics?.anti_entropy_repaired_total ?? 0).toLocaleString()}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Anti-Entropy Terminal & Node Resources */}
+      <div className="grid gap-6 lg:grid-cols-2">
         <AntiEntropyTerminal events={antiEntropyEvents} isLoading={isLoading} />
         <NodeResources resources={nodeResources} isLoading={isLoading} />
-      </motion.div>
+      </div>
 
       {/* Pod Lifecycle */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.6, duration: 0.4 }}
-      >
-        <PodLifecycle pods={podLifecycle} isLoading={isLoading} />
-      </motion.div>
+      <PodLifecycle pods={podLifecycle} isLoading={isLoading} />
 
-      {/* Timestamp */}
       {health?.timestamp && (
-        <motion.p
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.7 }}
-          className="text-center text-xs text-muted-foreground"
-        >
+        <p className="text-center font-mono text-xs text-[#FAFAFA]/45">
           Last updated: {new Date(health.timestamp).toLocaleString()}
-        </motion.p>
+        </p>
       )}
     </div>
   );
 }
 
-function InfoRow({ 
-  label, 
-  value, 
-  highlight 
-}: { 
-  label: string; 
-  value: string; 
+function InfoRow({
+  label,
+  value,
+  highlight,
+}: {
+  label: string;
+  value: string;
   highlight?: "error" | "warning";
 }) {
-  const highlightClass = highlight === "error" 
-    ? "text-destructive" 
-    : highlight === "warning" 
-    ? "text-warning" 
-    : "text-foreground";
-    
+  const highlightClass =
+    highlight === "error"
+      ? "text-red-400"
+      : highlight === "warning"
+      ? "text-amber-400"
+      : "text-[#FAFAFA]";
+
   return (
-    <div className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2">
-      <span className="text-sm text-muted-foreground">{label}</span>
-      <span className={`font-mono text-sm font-medium ${highlightClass}`}>{value}</span>
+    <div className="flex items-center justify-between py-2.5 text-sm">
+      <span className="text-[#FAFAFA]/60">{label}</span>
+      <span className={`font-mono font-medium tabular-nums ${highlightClass}`}>{value}</span>
     </div>
   );
 }

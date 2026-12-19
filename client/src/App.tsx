@@ -18,9 +18,9 @@ const App = () => (
         position="bottom-right"
         toastOptions={{
           style: {
-            background: "hsl(220 15% 8%)",
-            border: "1px solid hsl(220 15% 18%)",
-            color: "hsl(210 20% 95%)",
+            background: "#111114",
+            border: "1px solid rgba(250, 250, 250, 0.14)",
+            color: "#FAFAFA",
           },
         }}
       />

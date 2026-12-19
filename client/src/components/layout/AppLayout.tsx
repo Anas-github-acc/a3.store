@@ -1,5 +1,4 @@
 import { Sidebar } from "./Sidebar";
-import { GridBackground } from "../ui/GridBackground";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -7,15 +6,11 @@ interface AppLayoutProps {
 
 export function AppLayout({ children }: AppLayoutProps) {
   return (
-    <div className="flex w-full">
+    <div className="flex min-h-screen w-full bg-[#09090B] text-[#FAFAFA]">
       <Sidebar />
-      <GridBackground className="flex-1">
-        <main className="h-screen px-4 py-6 lg:px-8 lg:py-8 overflow-auto">
-          <div className="mx-auto max-w-6xl pt-12 lg:pt-0">
-            {children}
-          </div>
-        </main>
-      </GridBackground>
+      <main className="flex-1 h-screen overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
+        <div className="mx-auto max-w-[1180px] pt-12 lg:pt-0">{children}</div>
+      </main>
     </div>
   );
 }

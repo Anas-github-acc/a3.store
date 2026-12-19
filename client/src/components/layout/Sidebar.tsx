@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { motion } from "framer-motion";
-import { Activity, Database, Home, Key, Menu, Server, X } from "lucide-react";
+import { Activity, Key, Menu, Server, X } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 
@@ -11,45 +11,44 @@ const navItems = [
 ];
 
 export function Sidebar() {
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
 
   return (
     <>
       {/* Mobile overlay */}
-      <motion.div
-        className={cn(
-          "fixed inset-0 z-40 bg-background/80 backdrop-blur-sm lg:hidden",
-          !isCollapsed ? "hidden" : "block"
-        )}
-        initial={false}
-        animate={{ opacity: isCollapsed ? 1 : 0 }}
-        onClick={() => setIsCollapsed(false)}
-      />
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm lg:hidden"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
 
       {/* Sidebar */}
-      <motion.aside
+      <aside
         className={cn(
-          "fixed left-0 top-0 z-50 flex h-screen flex-col border-r border-border/50 bg-card/50 backdrop-blur-xl",
+          "fixed left-0 top-0 z-50 flex h-screen w-[248px] shrink-0 flex-col border-r border-white/10 bg-[#111114] transition-transform duration-200",
           "lg:relative lg:translate-x-0",
-          isCollapsed ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+          mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         )}
-        initial={false}
-        animate={{ width: 256 }}
-        transition={{ duration: 0.2 }}
       >
         {/* Header */}
-        <div className="flex h-16 items-center justify-between border-b border-border/50 px-4">
-          <Link to="/" className="flex items-center gap-3 hover:opacity-80 transition-opacity">
-            <img src="/a3store-icon.svg" alt="a3.redis Logo" className="w-[2.2rem] h-auto" height={70} width={70} />
+        <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
+          <Link to="/" className="flex items-center gap-2.5 hover:opacity-85 transition-opacity">
+            <img src="/a3store-icon.svg" alt="a3.store icon" className="h-7 w-7" />
             <div>
-              <h1 className="text-base font-semibold text-foreground">a3.redis</h1>
-              <p className="text-xs text-muted-foreground">Distributed KV</p>
+              <span className="block font-display text-base font-semibold tracking-tight text-[#FAFAFA]">
+                a3.store
+              </span>
+              <span className="block font-mono text-[10px] uppercase tracking-wider text-[#FAFAFA]/45">
+                Distributed KV
+              </span>
             </div>
           </Link>
           <button
-            className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:hidden"
-            onClick={() => setIsCollapsed(false)}
+            className="rounded-lg p-1.5 text-[#FAFAFA]/60 transition-colors hover:bg-white/5 hover:text-[#FAFAFA] lg:hidden"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Close navigation"
           >
             <X className="h-5 w-5" />
           </button>
@@ -63,22 +62,27 @@ export function Sidebar() {
               <NavLink
                 key={item.path}
                 to={item.path}
+                onClick={() => setMobileOpen(false)}
                 className={cn(
-                  "group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all",
+                  "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
                   isActive
-                    ? "bg-primary/10 text-primary"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    ? "bg-[#FF6A3D]/12 text-[#FAFAFA]"
+                    : "text-[#FAFAFA]/60 hover:bg-white/[0.04] hover:text-[#FAFAFA]"
                 )}
               >
-                {/* Active indicator */}
                 {isActive && (
                   <motion.div
-                    className="absolute left-0 inset-y-0 my-auto h-8 w-1 rounded-r-full bg-primary"
+                    className="absolute left-0 inset-y-2 w-[3px] rounded-r-full bg-[#FF6A3D]"
                     layoutId="activeIndicator"
-                    transition={{ type: "spring", bounce: 0.2, duration: 0.4 }}
+                    transition={{ type: "spring", bounce: 0.2, duration: 0.35 }}
                   />
                 )}
-                <item.icon className={cn("h-5 w-5 shrink-0", isActive && "text-primary")} />
+                <item.icon
+                  className={cn(
+                    "h-4 w-4 shrink-0",
+                    isActive ? "text-[#FF6A3D]" : "text-[#FAFAFA]/55 group-hover:text-[#FAFAFA]"
+                  )}
+                />
                 <span>{item.label}</span>
               </NavLink>
             );
@@ -86,20 +90,24 @@ export function Sidebar() {
         </nav>
 
         {/* Footer */}
-        <div className="border-t border-border/50 p-3">
-          <div className="rounded-lg bg-muted/50 p-3">
+        <div className="border-t border-white/10 p-3 space-y-2">
+          <div className="rounded-xl border border-white/10 bg-[#09090B] px-3 py-2.5 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="h-2 w-2 rounded-full bg-success" />
-              <span className="text-xs font-medium text-muted-foreground">System Healthy</span>
+              <span className="h-2 w-2 rounded-full bg-[#FF6A3D]" />
+              <span className="font-mono text-[11px] text-[#FAFAFA]/70">gRPC + Gossip</span>
             </div>
+            <Link to="/" className="font-mono text-[11px] text-[#FF6A3D] hover:underline">
+              Docs
+            </Link>
           </div>
         </div>
-      </motion.aside>
+      </aside>
 
       {/* Mobile menu button */}
       <button
-        className="fixed left-4 top-4 z-30 rounded-lg border border-border/50 bg-card/90 p-2 text-foreground backdrop-blur-sm lg:hidden"
-        onClick={() => setIsCollapsed(true)}
+        className="fixed left-4 top-4 z-30 rounded-xl border border-white/15 bg-[#111114] p-2 text-[#FAFAFA] lg:hidden"
+        onClick={() => setMobileOpen(true)}
+        aria-label="Open navigation"
       >
         <Menu className="h-5 w-5" />
       </button>
